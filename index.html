@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Breathing Brush — Left Panel (Eraser + Cascade Brush)</title>
+<style>
+:root { --side: 360px; }
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:#ffffff;font-family:"Tahoma","MS Sans Serif",system-ui,sans-serif;overflow:hidden}
+/* Left sidebar (fixed) */
+#sidebar{
+  position:fixed; left:0; top:0; bottom:0; width:var(--side);
+  background:#c0c0c0; border-right:2px solid #000;
+  box-shadow:0 0 0 1px #fff inset,0 0 0 2px #808080 inset,0 0 0 3px #fff inset;
+  overflow:auto; padding:10px;
+}
+h1{margin:0 0 8px 0; font-size:14px; background:#000080; color:#fff; padding:6px 8px}
+.section{background:#e0e0e0; border:1px solid #000; box-shadow:1px 1px 0 #808080 inset,-1px -1px 0 #fff inset; padding:8px; margin-bottom:10px}
+.grid{display:grid; grid-template-columns:150px 1fr 58px; gap:8px 10px; align-items:center}
+label{font-size:12px} .value{font-size:12px} input[type=range]{width:100%}
+.btn{padding:6px 10px;background:#c0c0c0;border:2px solid #000;cursor:pointer;
+  box-shadow:1px 1px 0 #808080 inset,-1px -1px 0 #fff inset;font-size:12px}
+.btn:active{box-shadow:-1px -1px 0 #808080 inset,1px 1px 0 #fff inset}
+.controls{display:flex;gap:6px;flex-wrap:wrap}
+.small{font-size:11px;color:#000}
+.layerList{max-height:28vh;overflow:auto;background:#fff;border:1px solid #000;box-shadow:1px 1px 0 #808080 inset,-1px -1px 0 #fff inset}
+.layer{display:flex;align-items:center;gap:6px;padding:6px 8px;border-bottom:1px solid #ddd;font-size:12px;cursor:pointer}
+.layer.active{background:#000080;color:#fff}
+.layer .eye{width:18px;height:18px;display:grid;place-items:center;border:1px solid #000;background:#c0c0c0;box-shadow:1px 1px 0 #808080 inset,-1px -1px 0 #fff inset}
+
+/* Background and canvas */
+#bg{position:fixed; top:0; right:0; bottom:0; left:var(--side); background:#ffffff; z-index:0}
+#view{position:fixed; top:0; right:0; bottom:0; left:var(--side);
+  background:transparent; cursor:crosshair; touch-action:none; z-index:1; image-rendering:pixelated}
+.row{display:flex; gap:8px; align-items:center; flex-wrap:wrap}
+.badge{display:inline-block;background:#222;color:#fff;border-radius:10px;padding:2px 8px;font-size:11px}
+</style>
+</head>
+<body>
+  <div id="sidebar">
+    <h1>Tool</h1>
+    <div class="section">
+      <div class="row">
+        <label>Mode</label>
+        <select id="toolMode">
+          <option value="brush" selected>Brush</option>
+          <option value="eraser">Eraser</option>
+        </select>
+        <span class="badge">Apple Pencil supported</span>
+      </div>
+    </div>
+
+    <h1>Brush</h1>
+    <div class="section">
+      <div class="grid">
+        <label>Shape</label>
+        <select id="shape">
+          <option value="circle" selected>Circle</option>
+          <option value="square">Square</option>
+          <option value="line">Line</option>
+        </select><div></div>
+
+        <label>Size</label><input id="size" type="range" min="2" max="120" value="28"><div class="value" id="sizeVal">28</div>
+        <label>Hardness</label><input id="hard" type="range" min="0" max="1" step="0.01" value="0.5"><div class="value" id="hardVal">0.50</div>
+        <label>Dither</label><input id="dither" type="range" min="0" max="1" step="0.01" value="0.45"><div class="value" id="ditherVal">0.45</div>
+        <label>Opacity</label><input id="opacity" type="range" min="0.05" max="1" step="0.05" value="1"><div class="value" id="opacityVal">1.00</div>
+        <label>Size jitter</label><input id="jSize" type="range" min="0" max="1" step="0.01" value="0.1"><div class="value" id="jSizeVal">0.10</div>
+        <label>Angle jitter</label><input id="jAngle" type="range" min="0" max="180" step="1" value="8"><div class="value" id="jAngleVal">8°</div>
+        <label>Spacing</label><input id="spacing" type="range" min="2" max="60" step="1" value="10"><div class="value" id="spacingVal">10</div>
+
+        <label>Breath Amp</label><input id="amp" type="range" min="0" max="20" step="0.1" value="4"><div class="value" id="ampVal">4.0</div>
+        <label>Breath Freq</label><input id="freq" type="range" min="0.05" max="3" step="0.05" value="0.8"><div class="value" id="freqVal">0.80</div>
+        <label>Breath Duration (s)</label><input id="duration" type="range" min="0" max="60" step="1" value="0"><div class="value" id="durationVal">0</div>
+
+        <label>Color mode</label>
+        <select id="colorMode">
+          <option value="solid" selected>Solid</option>
+          <option value="cascade">Cascade Gradient</option>
+        </select><div></div>
+
+        <label>Color / A</label><input id="colorA" type="color" value="#5a2ca0"><div></div>
+        <label>Color B</label><input id="colorB" type="color" value="#1fb0ff"><div></div>
+        <label>Cascade length</label><input id="casLen" type="range" min="0" max="40" value="12"><div class="value" id="casLenVal">12</div>
+        <label>Cascade speed</label><input id="casSpd" type="range" min="0.2" max="2" step="0.05" value="0.7"><div class="value" id="casSpdVal">0.70x</div>
+
+        <label>Draw w/o click</label><input id="freehand" type="checkbox"><div></div>
+      </div>
+      <div class="controls" style="margin-top:8px">
+        <button class="btn" id="undo">Undo</button>
+        <button class="btn" id="clear">Clear Layer</button>
+        <button class="btn" id="save">Save PNG</button>
+      </div>
+      <div class="small" style="margin-top:6px">Duration 0 = bake immediately; &gt;0 = animates then bakes. Cascade = Amberdraw‑style trail with gradient.</div>
+    </div>
+
+    <h1>Layers</h1>
+    <div class="section">
+      <div class="controls">
+        <button class="btn" id="addLayer">Add</button>
+        <button class="btn" id="delLayer">Delete</button>
+        <button class="btn" id="upLayer">Up</button>
+        <button class="btn" id="downLayer">Down</button>
+        <button class="btn" id="toggleVis">Eye</button>
+      </div>
+      <div style="height:6px"></div>
+      <div class="controls">
+        <input type="file" id="refFile" accept="image/*">
+        <button class="btn" id="fitContain">Fit</button>
+        <button class="btn" id="fitFill">Fill</button>
+        <label>Ref Opacity</label><input id="refOpacity" type="range" min="0" max="1" step="0.01" value="1" style="flex:1">
+      </div>
+      <div style="height:6px"></div>
+      <div class="layerList" id="layerList"></div>
+    </div>
+  </div>
+
+  <div id="bg"></div>
+  <canvas id="view"></canvas>
+
+<script>
+(() => {
+  const side = parseInt(getComputedStyle(document.documentElement).getPropertyValue('--side'));
+  const view = document.getElementById('view');
+  const bgEl = document.getElementById('bg');
+  const DPR = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+  const vctx = view.getContext('2d', { alpha:true });
+  vctx.imageSmoothingEnabled = false;
+  bgEl.style.background = '#ffffff';
+
+  function resize(){
+    const w = Math.floor((window.innerWidth - side) * DPR);
+    const h = Math.floor(window.innerHeight * DPR);
+    view.width = Math.max(1, w);
+    view.height = Math.max(1, h);
+    view.style.width = (window.innerWidth - side) + 'px';
+    view.style.height = window.innerHeight + 'px';
+    for(const L of layers){
+      const old = L.canvas;
+      L.canvas = document.createElement('canvas');
+      L.canvas.width = view.width; L.canvas.height = view.height;
+      L.ctx = L.canvas.getContext('2d'); L.ctx.imageSmoothingEnabled=false;
+      L.ctx.drawImage(old,0,0);
+      L.history = []; L.liveMark = 0;
+    }
+  }
+  window.addEventListener('resize', resize);
+
+  // Layers
+  let layers = [];
+  function newLayer(name){
+    const c=document.createElement('canvas'); c.width=view.width; c.height=view.height;
+    const ctx=c.getContext('2d'); ctx.imageSmoothingEnabled=false;
+    return {name,visible:true,canvas:c,ctx,live:[],liveMark:0,history:[],type:'paint',opacity:1,refImg:null,refFit:'contain'};
+  }
+  function newRefLayer(name){ const L=newLayer(name); L.type='ref'; return L; }
+
+  function rebuildList(){
+    const list=document.getElementById('layerList'); list.innerHTML='';
+    for(let i=layers.length-1;i>=0;i--){
+      const L=layers[i];
+      const row=document.createElement('div'); row.className='layer'+(i===activeIndex?' active':'');
+      const eye=document.createElement('div'); eye.className='eye'; eye.textContent = L.visible?'👁':'×';
+      const name=document.createElement('div'); name.textContent=L.name+(L.type==='ref'?' [ref]':'');
+      row.appendChild(eye); row.appendChild(name);
+      row.onclick=()=>{ activeIndex=i; rebuildList(); };
+      eye.onclick=(e)=>{ e.stopPropagation(); L.visible=!L.visible; eye.textContent=L.visible?'👁':'×'; };
+      list.appendChild(row);
+    }
+  }
+
+  function init(){
+    const w = Math.floor((window.innerWidth - side) * DPR);
+    const h = Math.floor(window.innerHeight * DPR);
+    view.width = Math.max(1, w);
+    view.height = Math.max(1, h);
+    view.style.width = (window.innerWidth - side) + 'px';
+    view.style.height = window.innerHeight + 'px';
+    layers = [ newRefLayer('Reference'), newLayer('Layer 1') ];
+    activeIndex = 1; rebuildList();
+  }
+  let activeIndex = 1;
+  init();
+  resize();
+
+  // UI refs
+  function $(id){ return document.getElementById(id); }
+  const ui = {
+    toolMode: $('toolMode'),
+    shape: $('shape'),
+    size: $('size'), sizeVal: $('sizeVal'),
+    hard: $('hard'), hardVal: $('hardVal'),
+    dither: $('dither'), ditherVal: $('ditherVal'),
+    opacity: $('opacity'), opacityVal: $('opacityVal'),
+    jSize: $('jSize'), jSizeVal: $('jSizeVal'),
+    jAngle: $('jAngle'), jAngleVal: $('jAngleVal'),
+    spacing: $('spacing'), spacingVal: $('spacingVal'),
+    amp: $('amp'), ampVal: $('ampVal'),
+    freq: $('freq'), freqVal: $('freqVal'),
+    duration: $('duration'), durationVal: $('durationVal'),
+    colorMode: $('colorMode'),
+    colorA: $('colorA'), colorB: $('colorB'),
+    casLen: $('casLen'), casLenVal: $('casLenVal'),
+    casSpd: $('casSpd'), casSpdVal: $('casSpdVal'),
+    freehand: $('freehand'),
+    undo: $('undo'), clear: $('clear'), save: $('save'),
+    refFile: $('refFile'), fitContain: $('fitContain'), fitFill: $('fitFill'), refOpacity: $('refOpacity'),
+    addLayer: $('addLayer'), delLayer: $('delLayer'), upLayer: $('upLayer'), downLayer: $('downLayer'), toggleVis: $('toggleVis')
+  };
+  ui.size.oninput=()=>ui.sizeVal.textContent=ui.size.value;
+  ui.hard.oninput=()=>ui.hardVal.textContent=(+ui.hard.value).toFixed(2);
+  ui.dither.oninput=()=>{ui.ditherVal.textContent=(+ui.dither.value).toFixed(2); stampCache.clear();};
+  ui.opacity.oninput=()=>ui.opacityVal.textContent=(+ui.opacity.value).toFixed(2);
+  ui.jSize.oninput=()=>ui.jSizeVal.textContent=(+ui.jSize.value).toFixed(2);
+  ui.jAngle.oninput=()=>ui.jAngleVal.textContent=ui.jAngle.value+'°';
+  ui.spacing.oninput=()=>ui.spacingVal.textContent=ui.spacing.value;
+  ui.amp.oninput=()=>ui.ampVal.textContent=(+ui.amp.value).toFixed(1);
+  ui.freq.oninput=()=>ui.freqVal.textContent=(+ui.freq.value).toFixed(2);
+  ui.duration.oninput=()=>ui.durationVal.textContent=ui.duration.value;
+  ui.colorA.oninput=()=>stampCache.clear();
+  ui.colorB.oninput=()=>stampCache.clear();
+  ui.casLen.oninput=()=>ui.casLenVal.textContent=ui.casLen.value;
+  ui.casSpd.oninput=()=>ui.casSpdVal.textContent=(+ui.casSpd.value).toFixed(2)+'x';
+
+  // Color helpers
+  function hexToRgb(h){h=h.replace('#','');const n=parseInt(h,16); if(h.length===3){return[((n>>8)&0xF)*17,((n>>4)&0xF)*17,(n&0xF)*17];} return[(n>>16)&255,(n>>8)&255,n&255];}
+  function lerp(a,b,t){ return a + (b-a)*t; }
+  function lerpColorHex(h1,h2,t){ const a=hexToRgb(h1), b=hexToRgb(h2); const r=[lerp(a[0],b[0],t)|0, lerp(a[1],b[1],t)|0, lerp(a[2],b[2],t)|0]; return '#'+r.map(x=>x.toString(16).padStart(2,'0')).join(''); }
+
+  // Dithered stamp cache per color
+  const B8=[[0,48,12,60,3,51,15,63],[32,16,44,28,35,19,47,31],[8,56,4,52,11,59,7,55],[40,24,36,20,43,27,39,23],[2,50,14,62,1,49,13,61],[34,18,46,30,33,17,45,29],[10,58,6,54,9,57,5,53],[42,26,38,22,41,25,37,21]];
+  const BD=64;
+  const stampCache = new Map();
+  function getStamp(colorHex){
+    const key = colorHex+'|'+ui.hard.value+'|'+ui.dither.value+'|'+ui.opacity.value;
+    if(stampCache.has(key)) return stampCache.get(key);
+    const s=32; const off=document.createElement('canvas'); off.width=off.height=s; const o=off.getContext('2d'); o.imageSmoothingEnabled=false;
+    const [R,G,B]=hexToRgb(colorHex); const r=s/2, cx=r, cy=r; const hard=parseFloat(ui.hard.value), dither=parseFloat(ui.dither.value);
+    const img=o.getImageData(0,0,s,s); const data=img.data;
+    for(let y=0;y<s;y++){
+      for(let x=0;x<s;x++){
+        const dx=x-cx+0.5, dy=y-cy+0.5; const dist=Math.sqrt(dx*dx+dy*dy); const norm=dist/r;
+        let cov=Math.max(0, 1 - (hard*norm + (1-hard)*norm*norm));
+        const thr=B8[y&7][x&7]/BD;
+        const amount=cov - dither*thr;
+        const i=(y*s+x)*4;
+        if(amount>0){ data[i]=R; data[i+1]=G; data[i+2]=B; data[i+3]=Math.round(255*parseFloat(ui.opacity.value)); } else { data[i+3]=0; }
+      }
+    }
+    o.putImageData(img,0,0);
+    stampCache.set(key, off);
+    return off;
+  }
+
+  // Undo snapshots
+  function pushSnapshot(L){
+    try{
+      const img = L.ctx.getImageData(0,0,view.width,view.height);
+      L.history.push(img); if(L.history.length>20) L.history.shift();
+    }catch(e){
+      const clone=document.createElement('canvas'); clone.width=view.width; clone.height=view.height;
+      clone.getContext('2d').drawImage(L.canvas,0,0);
+      L.history.push(clone); if(L.history.length>20) L.history.shift();
+    }
+  }
+  function restoreSnapshot(L){
+    if(!L.history.length) return;
+    const snap = L.history.pop();
+    if(snap instanceof ImageData){
+      L.ctx.putImageData(snap,0,0);
+    } else {
+      L.ctx.clearRect(0,0,view.width,view.height);
+      L.ctx.drawImage(snap,0,0);
+    }
+  }
+
+  // Input + Apple Pencil
+  let drawing=false, prev=null;
+  function posFromEvent(e){
+    const r = view.getBoundingClientRect();
+    return { x:(e.clientX - r.left)*DPR, y:(e.clientY - r.top)*DPR, pressure: e.pressure ?? 1, azi: e.azimuthAngle ?? 0, alt: e.altitudeAngle ?? Math.PI/2, ptype: e.pointerType || 'mouse', buttons: e.buttons||0, button: e.button ?? 0 };
+  }
+
+  function down(e){
+    const p=posFromEvent(e);
+    const L=layers[activeIndex]; if(!L || !L.visible || L.type!=='paint') return;
+    if(e.pointerType==='mouse' && p.button!==0 && !ui.freehand.checked) return;
+    pushSnapshot(L); L.liveMark = L.live.length;
+    drawing=true; prev=p; addPoints(p, true);
+  }
+  function move(e){
+    const p=posFromEvent(e);
+    if(!drawing && !ui.freehand.checked) { prev=p; return; }
+    addPoints(p, false);
+  }
+  function up(){ drawing=false; prev=null; }
+  if(window.PointerEvent){
+    view.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move, { passive:true });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  } else {
+    view.addEventListener('mousedown', down);
+    window.addEventListener('mousemove', move);
+    window.addEventListener('mouseup', up);
+  }
+
+  function addPoints(p, first){
+    const L = layers[activeIndex]; if(!L || !L.visible || L.type!=='paint') return;
+    const dx = prev ? p.x - prev.x : 0, dy = prev ? p.y - prev.y : 0;
+    const dist = Math.hypot(dx,dy);
+    const spacing = parseFloat(ui.spacing.value)*DPR;
+    const steps = Math.max(1, Math.floor(dist / spacing));
+    for(let i=0;i<steps;i++){
+      const t = steps<=1 ? 1 : i/steps;
+      const x = prev ? prev.x + dx*t : p.x;
+      const y = prev ? prev.y + dy*t : p.y;
+      // size from pressure + jitter
+      const pressure = (p.ptype==='mouse') ? ((p.buttons||first||ui.freehand.checked) ? 1 : 0) : (p.pressure||0.7);
+      const sizeBase = parseFloat(ui.size.value)*DPR*(0.5 + 0.7*pressure);
+      const sizeJ = sizeBase * (1 + (Math.random()*2-1)*parseFloat(ui.jSize ? ui.jSize.value : 0));
+      const ratio = Math.max(0.4, Math.min(1, (p.alt/(Math.PI/2))));
+      let w=sizeJ, h=sizeJ*ratio;
+      let angle = p.azi || 0;
+      if(ui.shape.value==='line'){ h = w*0.35; }
+      angle += (Math.random()*2-1) * (Math.PI/180)*parseFloat(ui.jAngle ? ui.jAngle.value : 0);
+
+      const dirx = dist>0 ? dx/dist : Math.cos(angle);
+      const diry = dist>0 ? dy/dist : Math.sin(angle);
+      const now = performance.now()/1000;
+      const dur = parseFloat(ui.duration.value);
+      const isErase = ui.toolMode.value==='eraser';
+
+      // draw one main stamp (+ cascade tail if enabled)
+      drawCascade(L, x, y, angle, w, h, dirx, diry, isErase);
+
+      if(dur > 0){
+        // add a live node that breathes then bakes (just for the front-most stamp)
+        L.live.push({baseX:x, baseY:y, sizeX:w, sizeY:h, angle, nx:-diry, ny:dirx, start:now, phase:Math.random()*Math.PI*2,
+                     amp: parseFloat(ui.amp.value)*DPR, freq: parseFloat(ui.freq.value), decay: dur, erase:isErase});
+      }
+    }
+    prev = p;
+  }
+
+  function drawStamp(ctx, w, h, colorHex, isErase){
+    const stamp = getStamp(colorHex);
+    ctx.save();
+    if(isErase){ ctx.globalCompositeOperation='destination-out'; }
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(stamp, -w/2, -h/2, w, h);
+    if(isErase){ ctx.globalCompositeOperation='source-over'; }
+    ctx.restore();
+  }
+
+  function drawCascade(L, x, y, angle, w, h, dirx, diry, isErase){
+    const len = parseInt(ui.casLen.value,10) || 0;
+    const spd = parseFloat(ui.casSpd.value) || 1;
+    const step = parseFloat(ui.spacing.value)*DPR*spd;
+    const mode = ui.colorMode.value;
+    const A = ui.colorA.value, B = ui.colorB.value;
+
+    // Function to draw a single dab on a target ctx
+    function dab(ctx, px, py, tColor){
+      ctx.save(); ctx.translate(px,py); ctx.rotate(angle);
+      drawStamp(ctx, w, h, tColor, isErase);
+      ctx.restore();
+    }
+
+    // main color for first dab
+    const mainColor = (mode==='solid') ? A : lerpColorHex(A,B,0);
+    L.ctx.save(); dab(L.ctx, x, y, mainColor); L.ctx.restore();
+
+    // tail
+    if(len>0){
+      for(let k=1;k<=len;k++){
+        const fx = x - dirx*step*k;
+        const fy = y - diry*step*k;
+        const t = k/len;
+        const col = (mode==='solid') ? A : lerpColorHex(A,B, t);
+        dab(L.ctx, fx, fy, col);
+      }
+    }
+  }
+
+  // Reference image import & controls (draw onto vctx when visible, onto export when saving)
+  function drawRefToCtx(ctx, L){
+    if(!L.refImg) return;
+    const W=view.width, H=view.height, iw=L.refImg.naturalWidth, ih=L.refImg.naturalHeight;
+    const s=(L.refFit==='fill')?Math.max(W/iw,H/ih):Math.min(W/iw,H/ih);
+    const w=iw*s, h=ih*s, x=(W-w)/2, y=(H-h)/2;
+    ctx.save(); ctx.globalAlpha=L.opacity??1; ctx.imageSmoothingEnabled=false; ctx.drawImage(L.refImg,x,y,w,h); ctx.restore();
+  }
+  ui.refFile.addEventListener('change',(ev)=>{
+    const file=ev.target.files[0]; if(!file) return;
+    const url=URL.createObjectURL(file);
+    const img=new Image(); img.onload=()=>{ const L=layers[0]; L.type='ref'; L.refImg=img; URL.revokeObjectURL(url); }; img.src=url;
+  });
+  ui.fitContain.onclick=()=>{ const L=layers[0]; L.refFit='contain'; };
+  ui.fitFill.onclick=()=>{ const L=layers[0]; L.refFit='fill'; };
+  ui.refOpacity.oninput=()=>{ layers[0].opacity=parseFloat(ui.refOpacity.value); };
+
+  // Layer ops
+  ui.addLayer.onclick=()=>{ layers.push(newLayer('Layer '+layers.length)); activeIndex=layers.length-1; rebuildList(); };
+  ui.delLayer.onclick=()=>{ if(layers.length<=1) return; layers.splice(activeIndex,1); activeIndex=Math.max(0,activeIndex-1); rebuildList(); };
+  ui.upLayer.onclick=()=>{ if(activeIndex>=layers.length-1) return; const t=layers[activeIndex]; layers.splice(activeIndex,1); layers.splice(activeIndex+1,0,t); activeIndex++; rebuildList(); };
+  ui.downLayer.onclick=()=>{ if(activeIndex<=0) return; const t=layers[activeIndex]; layers.splice(activeIndex,1); layers.splice(activeIndex-1,0,t); activeIndex--; rebuildList(); };
+  ui.toggleVis.onclick=()=>{ const L=layers[activeIndex]; if(L){ L.visible=!L.visible; rebuildList(); } };
+
+  // Undo/Clear/Save
+  ui.undo.onclick=()=>{
+    const L=layers[activeIndex]; if(!L) return;
+    restoreSnapshot(L);
+    if(L.liveMark!=null) L.live.length = Math.min(L.live.length, L.liveMark);
+  };
+  ui.clear.onclick=()=>{
+    const L=layers[activeIndex]; if(!L) return;
+    pushSnapshot(L);
+    L.ctx.clearRect(0,0,view.width,view.height);
+    L.live.length = 0;
+  };
+  ui.save.onclick=()=>{
+    const out=document.createElement('canvas'); out.width=view.width; out.height=view.height;
+    const o=out.getContext('2d');
+    o.fillStyle='#ffffff'; o.fillRect(0,0,out.width,out.height);
+    for(const L of layers){
+      if(!L.visible) continue;
+      if(L.type==='ref' && L.refImg){ drawRefToCtx(o, L); } else { o.globalAlpha=L.opacity??1; o.drawImage(L.canvas,0,0); o.globalAlpha=1; }
+    }
+    const a=document.createElement('a'); a.href=out.toDataURL('image/png'); a.download='breathing_brush.png'; a.click();
+  };
+
+  // Render loop (compose layers + animate live "breathing" dabs visually then bake)
+  function render(){
+    vctx.clearRect(0,0,view.width,view.height);
+    const t = performance.now()/1000;
+    for(const L of layers){
+      if(!L.visible) continue;
+      if(L.type==='ref'){ drawRefToCtx(vctx, L); continue; }
+      vctx.globalAlpha = L.opacity ?? 1;
+      vctx.drawImage(L.canvas,0,0);
+      vctx.globalAlpha = 1;
+      if(L.live.length){
+        let i=0;
+        while(i<L.live.length){
+          const n=L.live[i];
+          const age = t - n.start;
+          const k = Math.max(0, 1 - age/n.decay);
+          const amp = n.amp * k;
+          const off = amp * Math.sin((Math.PI*2)*n.freq*age + n.phase);
+          const x = n.baseX + n.nx*off;
+          const y = n.baseY + n.ny*off;
+          vctx.save(); vctx.translate(x,y); vctx.rotate(n.angle);
+          const colorLive = (ui.colorMode.value==='solid') ? ui.colorA.value : ui.colorA.value;
+          drawStamp(vctx, n.sizeX, n.sizeY, colorLive, n.erase);
+          vctx.restore();
+          if(age >= n.decay){
+            L.ctx.save(); L.ctx.translate(n.baseX, n.baseY); L.ctx.rotate(n.angle);
+            const colorBake = (ui.colorMode.value==='solid') ? ui.colorA.value : ui.colorA.value;
+            drawStamp(L.ctx, n.sizeX, n.sizeY, colorBake, n.erase);
+            L.ctx.restore();
+            L.live.splice(i,1);
+          } else { i++; }
+        }
+      }
+    }
+    requestAnimationFrame(render);
+  }
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
